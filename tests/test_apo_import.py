@@ -1,8 +1,12 @@
 """Tests for APO parametric preset import."""
 from __future__ import annotations
 
-from headmatch.apo_import import parse_apo_parametric, load_apo_preset
 from pathlib import Path
+
+import pytest
+
+from headmatch.apo_import import parse_apo_parametric, load_apo_preset
+from headmatch.exporters import export_equalizer_apo_parametric_txt
 
 
 SAMPLE_STEREO_PRESET = """\
@@ -72,6 +76,42 @@ def test_parse_handles_variant_type_names():
     assert left[0].kind == "peaking"
     assert left[1].kind == "lowshelf"
     assert left[2].kind == "highshelf"
+
+
+def test_shelf_q_round_trip(tmp_path: Path):
+    text = (
+        "Channel: L\n"
+        "Filter 1: ON LS Fc 100.00 Hz Gain -6.00 dB Q 0.707\n"
+        "Channel: R\n"
+        "Filter 1: ON HS Fc 8000.00 Hz Gain +6.00 dB Q 0.50\n"
+        "Filter 2: ON PK Fc 9000.00 Hz Gain -2.00 dB Q 1.41\n"
+    )
+    left, right = parse_apo_parametric(text)
+    assert left[0].shelf_q == pytest.approx(0.707)
+    assert right[0].shelf_q == pytest.approx(0.50)
+    assert right[1].slope is None
+    assert right[1].q == 1.41
+
+    path = export_equalizer_apo_parametric_txt(tmp_path / "preset.txt", left, right)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    # APO text rounds Q to two decimal places, including at maximum slope.
+    assert "Filter 1: ON LS Fc 100.00 Hz Gain -6.00 dB Q 0.71" in lines
+    assert "Filter 1: ON HS Fc 8000.00 Hz Gain 6.00 dB Q 0.50" in lines
+    assert "Filter 2: ON PK Fc 9000.00 Hz Gain -2.00 dB Q 1.41" in lines
+
+
+@pytest.mark.parametrize("kind", ["LSC", "hsc", "LowShelf", "HIGHSHELF"])
+@pytest.mark.parametrize("gain", [-12, 0, 12])
+def test_shelf_aliases_preserve_q(kind, gain):
+    left, _ = parse_apo_parametric(f"Filter 1: ON {kind} Fc 200 Hz Gain {gain} dB Q 0.40")
+    assert left[0].q == 0.40
+    assert left[0].shelf_q == pytest.approx(0.40)
+
+
+@pytest.mark.parametrize("q, slope", [(0, 0.1), (0.21, 0.1), (0.71, 1.0), (2, 1.0)])
+def test_shelf_q_outside_supported_slope_range(q, slope):
+    left, _ = parse_apo_parametric(f"Filter 1: ON LS Fc 100 Hz Gain 0 dB Q {q}")
+    assert left[0].slope == slope
 
 
 def test_parse_explicit_plus_gain_peaking():
