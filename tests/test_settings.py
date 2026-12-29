@@ -82,3 +82,35 @@ def test_save_and_load_round_trip(tmp_path):
     loaded = load_config(path)
 
     assert loaded == original
+
+
+@pytest.mark.parametrize("argv", [
+    ["compare-ab", "--run-a", "a", "--run-b", "b", "--out-dir", "export"],
+    ["import-apo", "--preset", "preset.txt", "--out-dir", "converted"],
+    ["refine-apo", "--preset", "preset.txt", "--recording", "a.wav", "--out-dir", "refined"],
+    ["room-fit", "--recording", "a.wav", "--out-dir", "room"],
+    ["room-fit", "--recording", "a.wav", "--out-dir", "room", "--target-csv", "room.csv"],
+    ["clone-target", "--source-csv", "a.csv", "--target-csv", "b.csv", "--out", "clone.csv"],
+])
+def test_one_off_paths_do_not_replace_saved_preferences(argv):
+    from headmatch.cli import build_parser
+
+    config = FrontendConfig(default_output_dir="session", preferred_target_csv="saved.csv")
+    args = build_parser(config).parse_args(argv)
+    updated = update_config_from_args(args, existing=config)
+
+    assert updated.default_output_dir == "session"
+    assert updated.preferred_target_csv == "saved.csv"
+
+
+def test_session_paths_only_update_when_provided():
+    config = FrontendConfig(default_output_dir="session", preferred_target_csv="saved.csv")
+    args = Namespace(cmd="start", out_dir=None, target_csv=None)
+    updated = update_config_from_args(args, existing=config)
+    assert updated.default_output_dir == "session"
+    assert updated.preferred_target_csv == "saved.csv"
+
+    args = Namespace(cmd="start", out_dir="new", target_csv="new.csv")
+    updated = update_config_from_args(args, existing=updated)
+    assert updated.default_output_dir == "new"
+    assert updated.preferred_target_csv == "new.csv"

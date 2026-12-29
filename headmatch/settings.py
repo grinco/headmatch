@@ -79,8 +79,15 @@ def load_or_create_config(path: str | Path | None = None) -> tuple[FrontendConfi
 
 def update_config_from_args(args, *, existing: FrontendConfig | None = None) -> FrontendConfig:
     config = existing or FrontendConfig()
-    config.default_output_dir = getattr(args, "out_dir", config.default_output_dir)
-    config.preferred_target_csv = getattr(args, "target_csv", config.preferred_target_csv)
+    cmd = getattr(args, "cmd", None)
+    # Only session directories should become the next wizard's output folder.
+    out_dir = getattr(args, "out_dir", None)
+    if cmd in {"start", "measure", "prepare-offline", "iterate"} and out_dir is not None:
+        config.default_output_dir = out_dir
+    # Other commands use target_csv for a separate curve or a comparison input.
+    target_csv = getattr(args, "target_csv", None)
+    if cmd in {"start", "fit", "iterate"} and target_csv is not None:
+        config.preferred_target_csv = target_csv
     config.pipewire_output_target = getattr(args, "output_target", config.pipewire_output_target)
     config.pipewire_input_target = getattr(args, "input_target", config.pipewire_input_target)
     config.sample_rate = getattr(args, "sample_rate", config.sample_rate)
@@ -92,8 +99,8 @@ def update_config_from_args(args, *, existing: FrontendConfig | None = None) -> 
     config.amplitude = getattr(args, "amplitude", config.amplitude)
     config.max_filters = getattr(args, "max_filters", config.max_filters)
     iterations = getattr(args, "iterations", None)
-    if getattr(args, "cmd", None) == "start" and iterations is not None:
+    if cmd == "start" and iterations is not None:
         config.start_iterations = iterations
-    elif getattr(args, "cmd", None) == "iterate" and iterations is not None:
+    elif cmd == "iterate" and iterations is not None:
         config.iterate_iterations = iterations
     return config
